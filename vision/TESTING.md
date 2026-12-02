@@ -4,12 +4,28 @@ Guia completo pra testar o pipeline sozinho, sem depender de mais ninguém.
 
 ## 0. Setup (se ainda não tiver feito)
 
+**Não precisa "ativar" o venv** (aquele comando `activate` que muda
+dependendo do terminal e às vezes dá erro de permissão no Windows) — todo
+comando deste guia já chama o Python de dentro do venv diretamente, pelo
+caminho completo. Só isso aqui:
+
+No Windows (PowerShell ou `cmd`, tanto faz):
 ```bash
 cd vision
 python -m venv .venv
-.venv/Scripts/activate              # Windows. No Linux/Mac: source .venv/bin/activate
-pip install -r requirements-dev.txt # inclui requirements.txt + pytest
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
+
+No Linux/Mac:
+```bash
+cd vision
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+(o resto deste guia usa `.venv/Scripts/python` com barra normal, que
+funciona igual no PowerShell — só no `cmd.exe` puro que às vezes precisa
+trocar pra `.venv\Scripts\python.exe`, com contrabarra)
 
 - Precisa também do **ffmpeg** instalado e no PATH (o iCatcher+ usa ele por
   baixo). Confere com `ffmpeg -version`.
