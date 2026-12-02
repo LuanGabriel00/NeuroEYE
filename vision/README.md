@@ -93,17 +93,29 @@ uma posição contínua do olhar e calibrá-la contra a própria posição
 rastreada do objeto, sem precisar de pose de cabeça nem de geometria 3D:
 
 ```
-gaze/iris_features.py       landmarks da íris -> deslocamento -1..1 (função pura)
-gaze/iris_tracker.py        roda um detector (mediapipe FaceLandmarker) sobre o vídeo do olho
-mapping/gaze_calibration.py ajusta uma reta: deslocamento da íris -> posição do objeto
-pipeline/gaze_projection.py junta tudo e gera os mesmos TrackingPoint de sempre
+gaze/iris_features.py           landmarks da íris -> deslocamento -1..1 (função pura)
+gaze/iris_tracker.py            roda um detector (mediapipe FaceLandmarker) sobre o vídeo do olho
+mapping/gaze_calibration.py     ajusta uma reta: deslocamento da íris -> posição do objeto
+mapping/calibration_quality.py  checa se essa calibração é internamente consistente (sem vídeo)
+pipeline/gaze_projection.py     junta tudo e gera os mesmos TrackingPoint de sempre
 scripts/try_gaze_projection.py  teste manual com vídeos reais (olho + cena + template)
 ```
 
 A calibração usa o próprio objeto rastreado como gabarito: assume que, na
-gravação usada pra calibrar, o bebê está de fato acompanhando o objeto. Isso
-é só uma aproximação experimental, isolada nessa branch — o pipeline estável
-em `run_session.py`/`gaze_mapper.py` não muda e não depende de nada disso.
+gravação usada pra calibrar, o bebê está de fato acompanhando o objeto. Não
+tem como confirmar isso automaticamente — nenhum método publicado resolve
+esse problema pra essa população (ver `reports/Projeção do olhar infantil
+sem calibração.md`). O que dá pra fazer, e é o que `calibration_quality.py`
+faz, é checar se a calibração é *consistente com ela mesma*: ajusta em
+metade do trecho e testa na outra metade (holdout), e compara se o erro
+deriva da primeira pra segunda metade (pode indicar que a criança parou de
+seguir o objeto no meio do trecho) - a mesma ideia usada em Capparini et al.
+2023 pra correção offline de calibração em bebês. Isso não prova atenção,
+só sinaliza quando os dados não se sustentam sozinhos.
+
+Isso tudo é uma aproximação experimental, isolada nessa branch — o pipeline
+estável em `run_session.py`/`gaze_mapper.py` não muda e não depende de nada
+disso.
 
 Teste manual:
 
