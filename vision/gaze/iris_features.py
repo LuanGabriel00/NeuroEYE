@@ -5,11 +5,16 @@ Landmark = Tuple[float, float]  # (x, y), same image-pixel (or normalized) space
 # Indices into mediapipe's 478-point face mesh (FaceLandmarker's default
 # output already includes the iris refinement, no extra flag needed). These
 # are the same eye-corner / iris-center indices mediapipe's own iris sample
-# and most community tutorials use.
+# and most community tutorials use. Verified directly against a real face
+# (see gaze-projection branch history) that iris 468 sits between corners
+# 33/133, and iris 473 between corners 263/362 — not the other way around,
+# which is an easy mix-up since mediapipe's own "left eye"/"right eye"
+# naming is anatomical (mirrored on screen) and doesn't matter here as long
+# as each iris is paired with the corners it actually sits between.
 RIGHT_EYE_CORNERS = (33, 133)
-RIGHT_IRIS_CENTER = 473
+RIGHT_IRIS_CENTER = 468
 LEFT_EYE_CORNERS = (263, 362)
-LEFT_IRIS_CENTER = 468
+LEFT_IRIS_CENTER = 473
 
 
 def _eye_offset(landmarks: Sequence[Landmark], corners: Tuple[int, int], iris_center: int) -> Optional[float]:
