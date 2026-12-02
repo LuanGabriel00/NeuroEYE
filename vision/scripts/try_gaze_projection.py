@@ -7,6 +7,7 @@ import cv2
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gaze.iris_tracker import track_iris
+from mapping.calibration_quality import assess_calibration_quality
 from mapping.gaze_calibration import fit_calibration
 from mapping.gaze_mapper import TrackingPoint
 from mapping.target_zone import build_object_position_fn, track_object
@@ -58,6 +59,14 @@ def main():
 
     calibration = fit_calibration(iris_samples, object_position_fn)
     print(f"\nCalibração ajustada: eye_position = {calibration.slope:.3f} * offset_iris + {calibration.intercept:.3f}")
+
+    quality = assess_calibration_quality(iris_samples, object_position_fn)
+    print(f"Qualidade: erro de validação cruzada={quality.holdout_error:.3f}, deriva={quality.drift:.3f}")
+    if quality.warnings:
+        for warning in quality.warnings:
+            print(f"  aviso: {warning}")
+    else:
+        print("  sem avisos - calibração internamente consistente (isso NÃO confirma que a criança olhou pro objeto)")
 
     points = [
         TrackingPoint(

@@ -3,6 +3,7 @@ from typing import List
 
 from capture.session_recorder import paths_for
 from gaze.iris_tracker import track_iris
+from mapping.calibration_quality import assess_calibration_quality
 from mapping.gaze_calibration import fit_calibration
 from mapping.gaze_mapper import TrackingPoint
 from mapping.target_zone import build_object_position_fn, track_object
@@ -18,6 +19,12 @@ def build_projected_tracking_points(session_id: str, template_path: Path) -> Lis
     mapping.gaze_calibration) — so the output lands in the same -1..1 scale
     as object_position and can be compared directly against it.
 
+    Nothing here can confirm the child was actually looking at the object
+    during that recording (see reports/ for why no published method can,
+    for this population) — mapping.calibration_quality only checks that
+    the fit is internally consistent, and any warnings it raises are
+    printed, not treated as fatal, since this is still experimental.
+
     Lives on the `gaze-projection` branch, deliberately separate from the
     stable pipeline in run_session.py: nothing there depends on this.
     """
@@ -28,6 +35,11 @@ def build_projected_tracking_points(session_id: str, template_path: Path) -> Lis
 
     iris_samples = track_iris(paths.eye_video, timestamps_path=paths.eye_timestamps)
     calibration = fit_calibration(iris_samples, object_position_fn)
+
+    quality = assess_calibration_quality(iris_samples, object_position_fn)
+    print(f"Qualidade da calibração: erro de validação cruzada={quality.holdout_error:.3f}, deriva={quality.drift:.3f}")
+    for warning in quality.warnings:
+        print(f"  aviso: {warning}")
 
     return [
         TrackingPoint(
