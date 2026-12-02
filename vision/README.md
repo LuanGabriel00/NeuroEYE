@@ -82,3 +82,35 @@ O template é só uma foto de referência do objeto usado na sessão (recortada,
 sem fundo demais), salva uma vez em `data/templates/`.
 
 Tudo roda na máquina local — nada sobe pra nuvem ainda.
+
+## Experimental: projeção do olhar (branch `gaze-projection`)
+
+iCatcher+ só classifica o olhar em `left`/`right`/`away` (3 categorias) — dá
+pra saber a direção geral, mas não se o olhar está caindo exatamente sobre o
+objeto. Como as duas câmeras ficam fixas juntas nos óculos presos no bebê (a
+relação entre elas não muda com o movimento da cabeça), é possível estimar
+uma posição contínua do olhar e calibrá-la contra a própria posição
+rastreada do objeto, sem precisar de pose de cabeça nem de geometria 3D:
+
+```
+gaze/iris_features.py       landmarks da íris -> deslocamento -1..1 (função pura)
+gaze/iris_tracker.py        roda um detector (mediapipe FaceLandmarker) sobre o vídeo do olho
+mapping/gaze_calibration.py ajusta uma reta: deslocamento da íris -> posição do objeto
+pipeline/gaze_projection.py junta tudo e gera os mesmos TrackingPoint de sempre
+scripts/try_gaze_projection.py  teste manual com vídeos reais (olho + cena + template)
+```
+
+A calibração usa o próprio objeto rastreado como gabarito: assume que, na
+gravação usada pra calibrar, o bebê está de fato acompanhando o objeto. Isso
+é só uma aproximação experimental, isolada nessa branch — o pipeline estável
+em `run_session.py`/`gaze_mapper.py` não muda e não depende de nada disso.
+
+Teste manual:
+
+```bash
+python scripts/try_gaze_projection.py data/sessions/<id>/eye.mp4 data/sessions/<id>/scene.mp4 --template data/templates/<objeto>.jpg --output data/sessions/<id>/projected --plot
+```
+
+Na primeira vez, baixa um modelo pequeno (~4MB) do mediapipe em
+`data/models/face_landmarker.task` — bem menor que o do iCatcher+, mas ainda
+precisa de internet na primeira execução.
