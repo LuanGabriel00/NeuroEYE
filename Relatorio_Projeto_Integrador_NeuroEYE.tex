@@ -1,0 +1,524 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{mathptmx}
+\usepackage[top=3cm,bottom=2cm,left=3cm,right=2cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{
+  pdftitle={NeuroEYE: Sistema Binocular de Rastreamento Ocular de Baixo Custo para Triagem Neurológica Infantil},
+  pdfauthor={Gabrieli Jorge Barbosa, Luan Gabriel, Nycollas Moretz Sohn Gonçalves Ramos da Silva},
+  bookmarksnumbered=true,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\renewcommand{\contentsname}{SUMÁRIO}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\autores}{%
+  Gabrieli Jorge Barbosa\\
+  Luan Gabriel\\
+  Nycollas Moretz Sohn Gonçalves Ramos da Silva%
+}
+\newcommand{\tituloTrabalho}{NeuroEYE: Sistema Binocular de Rastreamento Ocular de Baixo Custo para Triagem Neurológica Infantil}
+
+\begin{document}
+
+% ===================== FOLHA DE ROSTO 1 =====================
+\begin{center}
+  \textbf{UNIVERSIDADE FEDERAL DE SANTA CATARINA}\\
+  \textbf{CAMPUS ARARANGUÁ}\\
+  \textbf{DEPARTAMENTO DE COMPUTAÇÃO}\\
+  \textbf{CURSO DE ENGENHARIA DE COMPUTAÇÃO}
+\end{center}
+
+\vspace{3cm}
+
+\begin{center}
+  {\Large\textbf{\tituloTrabalho}}
+\end{center}
+
+\vspace{2cm}
+
+\begin{center}
+  \autores
+\end{center}
+
+\vfill
+
+\begin{center}
+  Araranguá\\
+  2026
+\end{center}
+
+\newpage
+
+% ===================== FOLHA DE ROSTO 2 =====================
+\begin{center}
+  {\Large\textbf{\tituloTrabalho}}
+\end{center}
+
+\vspace{2cm}
+
+\begin{flushright}
+\begin{minipage}{0.62\textwidth}
+Relatório acadêmico submetido à disciplina de [Nome da disciplina --- ex.: Projeto Integrador] do Curso
+de Engenharia de Computação da Universidade Federal de Santa Catarina --- Campus Araranguá, como
+requisito parcial de avaliação.
+
+\vspace{1.5cm}
+
+Profa. Olga Yevseyeva\\
+Prof. Jim Lau
+\end{minipage}
+\end{flushright}
+
+\vfill
+
+\begin{center}
+  Araranguá\\
+  2026
+\end{center}
+
+\newpage
+
+% ===================== SUMÁRIO =====================
+\tableofcontents
+
+\newpage
+
+% ===================== 1. OBJETIVO GERAL =====================
+\chapter{Objetivo Geral do Sistema}
+
+O NeuroEYE é um sistema binocular de rastreamento ocular de baixo custo, voltado a apoiar a triagem
+neurológica precoce em bebês. O sistema combina duas câmeras ESP32-S3 acopladas a um suporte vestível
+--- uma voltada para o olho e outra para a cena/objeto ---, um pipeline de visão computacional que
+estima a direção do olhar e a posição de um objeto de referência em movimento, e um painel web onde a
+médica cadastra pacientes, conduz as sessões de gravação e revisa os resultados do acompanhamento
+visual (se o olhar do bebê acompanha ou não o objeto).
+
+O objetivo não é substituir uma avaliação clínica, e sim oferecer uma ferramenta acessível --- feita
+com hardware comum (ESP32-S3 e webcams USB baratas) e software aberto --- que apoie a observação
+objetiva do comportamento visual do bebê em um ambiente clínico comum, sem depender de equipamento de
+rastreamento ocular especializado e caro.
+
+% ===================== 2. DESCRIÇÃO DETALHADA =====================
+\chapter{Descrição Detalhada do Sistema}
+
+\section{Contexto e Problema}
+
+Alterações no comportamento de rastreamento visual (como dificuldade de seguir um objeto em movimento)
+estão associadas, na literatura clínica, a fatores de risco no desenvolvimento neurológico infantil.
+Hoje, essa observação depende em geral de equipamento especializado de rastreamento ocular (caro e
+pouco disponível fora de centros de pesquisa) ou da observação subjetiva do profissional. O NeuroEYE
+propõe uma alternativa de baixo custo, construída sobre hardware acessível e modelos de visão
+computacional publicados, para tornar essa observação mais objetiva e reproduzível em um consultório
+comum.
+
+\section{Usuários e Papéis}
+
+O sistema tem um único tipo de usuário com login: a médica/médico (modelo \texttt{Doctor}), que se
+autentica no painel, cadastra pacientes, inicia e acompanha as sessões de gravação e revisa os
+resultados, podendo marcar manualmente uma sessão como ``em análise'' ou ``sinalizada''. O paciente
+(modelo \texttt{Patient}) é o bebê avaliado; ele não interage diretamente com o sistema --- é cadastrado
+pela médica, com nome, data de nascimento, gênero e nome/contato do responsável.
+
+\section{Módulos do Sistema}
+
+O sistema está dividido em três módulos, correspondentes aos três diretórios do repositório:
+
+\begin{xltabular}{\textwidth}{p{2.4cm} p{3cm} X}
+\toprule
+\textbf{Módulo} & \textbf{Diretório} & \textbf{Responsabilidade} \\
+\midrule
+\endhead
+Firmware & \texttt{Firmware/} & Captura de vídeo via webcam USB (UVC) em cada ESP32-S3 e transmissão
+  como stream MJPEG pela rede Wi-Fi, com nome mDNS estável por placa. \\
+Visão Computacional & \texttt{vision/} & Gravação sincronizada dos dois streams, estimativa da direção
+  do olhar (iCatcher+), rastreamento do objeto de referência na cena e envio do resultado para o
+  dashboard. \\
+Interface Web & \texttt{frontend/} & Dashboard Next.js (NeuroTrack): autenticação, cadastro de
+  pacientes, controle das sessões de gravação ao vivo, visualização das câmeras e dos resultados, API
+  própria e banco de dados PostgreSQL via Prisma. \\
+\bottomrule
+\end{xltabular}
+
+\section{Requisitos Funcionais}
+
+A tabela a seguir reproduz os requisitos funcionais definidos na proposta original do projeto,
+acrescentando uma coluna de status que reflete o estado real de implementação no código no momento
+deste relatório.
+
+\begin{xltabular}{\textwidth}{p{1.4cm} X p{3.8cm}}
+\toprule
+\textbf{Código} & \textbf{Descrição} & \textbf{Status} \\
+\midrule
+\endhead
+RF01 & Cadastro de pacientes (criar, editar, consultar e excluir). & Implementado \\
+RF02 & Iniciar e encerrar o teste. & Implementado \\
+RF03 & Exibir em tempo real o vídeo das duas câmeras durante o teste. & Implementado \\
+RF04 & Detectar a posição de um objeto em movimento na câmera frontal. & Implementado \\
+RF05 & Estimar a direção do olhar do bebê a partir da câmera voltada ao olho. & Implementado
+  (iCatcher+, via estável); projeção contínua é experimental, em branch separada \\
+RF06 & Sincronizar os dois fluxos de vídeo e calcular a porcentagem de tempo em que o olhar acompanha
+  o objeto. & Parcial --- sincronização implementada; cálculo da porcentagem ainda não \\
+RF07 & Gravar os vídeos e os resultados, vinculados ao paciente. & Implementado \\
+RF08 & Exibir gráficos comparando a posição do objeto e a do olhar. & Implementado \\
+RF09 & Gerar relatório da sessão em PDF. & Não implementado \\
+RF10 & Avisar quando uma câmera perder sinal ou conexão durante o teste. & Implementado (indicação
+  ``Sem sinal'' em tempo real no painel) \\
+\bottomrule
+\end{xltabular}
+
+\section{Requisitos Não Funcionais}
+
+\begin{xltabular}{\textwidth}{p{1.5cm} X p{3.8cm}}
+\toprule
+\textbf{Código} & \textbf{Descrição} & \textbf{Status} \\
+\midrule
+\endhead
+RNF01 & Capturar vídeo a pelo menos 15 fps. & Atendido (padrão do firmware; ajustável) \\
+RNF02 & Erro de sincronismo entre as câmeras de no máximo 50 ms. & Atendido nas ferramentas de
+  pareamento do firmware; não medido ainda no pipeline \texttt{vision/} \\
+RNF03 & Proteção dos dados dos pacientes conforme a LGPD. & Parcial --- autenticação por sessão
+  (cookie + JWT); sem política formal de dados nem criptografia em trânsito documentada \\
+RNF04 & Materiais do suporte seguros, sem superaquecimento e dentro dos limites de segurança para
+  exposição a luz infravermelha. & Fora do escopo do software; depende do modelo físico (ver Anexo do
+  Firmware) \\
+RNF05 & Suporte leve, ajustável e confortável de usar. & Depende do modelo 3D do suporte \\
+RNF06 & Código versionado no GitHub, com API documentada e módulos bem separados. & Atendido ---
+  repositório público, README dedicado por módulo, API documentada em \texttt{frontend/README.md} \\
+RNF07 & Compatibilidade com Chrome e Edge, em desktop e tablet. & Não testado formalmente em tablet \\
+\bottomrule
+\end{xltabular}
+
+\section{Regras de Negócio}
+
+Levantadas a partir das restrições efetivamente aplicadas no esquema do banco e na API:
+
+\begin{itemize}[leftmargin=*]
+\item O código do paciente (\texttt{Patient.code}) é único; o e-mail da médica (\texttt{Doctor.email})
+  também é único.
+\item Uma sessão pertence a exatamente um paciente; se o paciente for excluído, suas sessões são
+  excluídas em cascata. Se a médica for excluída, a sessão permanece, apenas perdendo o vínculo com a
+  médica.
+\item Toda sessão nasce com status \texttt{EM\_ANDAMENTO} e só passa para \texttt{CONCLUIDA} quando o
+  pipeline de visão computacional chama a rota de finalização --- nunca por ação manual.
+\item Os status \texttt{EM\_ANALISE} e \texttt{SINALIZADA} só podem ser definidos manualmente pela
+  médica na tela de resultados; nenhuma regra automática infere ``saudável'' ou ``sinalizado'' a partir
+  das métricas (ver seção~\ref{sec:limitacoes}).
+\item Só pode haver uma gravação ao vivo em andamento por sessão: uma segunda chamada para iniciar
+  gravação na mesma sessão é recusada enquanto a primeira não terminar.
+\item O rastreamento do objeto exige uma foto de referência enviada pela médica no início de cada
+  gravação ao vivo.
+\end{itemize}
+
+% ===================== 3. ARQUITETURA =====================
+\chapter{Arquitetura do Sistema}
+
+\section{Visão Geral das Três Camadas}
+
+O sistema é organizado em três camadas que se comunicam apenas por HTTP, sem acoplamento direto de
+código entre elas: o firmware embarcado nas duas placas ESP32-S3, que apenas transmite vídeo; o
+pipeline de visão computacional (Python), que lê esses streams, grava e processa; e a interface web
+(Next.js), que concentra a autenticação, o cadastro de pacientes, o banco de dados e a exibição dos
+resultados. Essa separação permite que cada camada seja desenvolvida e testada de forma independente
+--- por exemplo, o pipeline pode ser executado e testado com vídeos sintéticos, sem nenhuma placa
+ligada.
+
+\section{Hardware e Firmware (\texttt{Firmware/})}
+
+Cada placa ESP32-S3-N16R8 (16~MB de flash, 8~MB de PSRAM Octal) recebe uma webcam USB UVC comum por um
+adaptador USB-OTG e transmite o vídeo como MJPEG puro (\texttt{multipart/x-mixed-replace}) por Wi-Fi,
+nas rotas HTTP ``/'' (página com o vídeo) e ``/stream'' (stream puro). Internamente, o driver UVC host
+entrega cada frame por callback (Core~1); o servidor HTTP (Core~0) copia esse frame para cada cliente
+sem segurar o mutex durante o envio.
+
+Cada placa se anuncia na rede por mDNS com um nome estável (\texttt{eye-cam-XXXX.local}, onde
+\texttt{XXXX} são os últimos bytes do endereço MAC) --- o IP pode mudar entre redes, mas o nome não, o
+que é o que permite ao resto do sistema (\texttt{vision/} e \texttt{frontend/}) apontar sempre para o
+mesmo endereço. Na primeira execução, ou quando a rede salva não está disponível, a placa abre um
+portal próprio (``Easy Wi-Fi Setup'') para configurar a rede sem precisar recompilar o firmware.
+
+Como as duas placas são independentes e o Wi-Fi varia a latência de cada uma de forma diferente, a
+sincronização entre os dois vídeos é resolvida por software, no PC --- tanto pelas ferramentas do
+próprio firmware (\texttt{pair\_server.c} e \texttt{sync.py}, que descartam pares de frames com mais de
+50~ms de diferença) quanto pelo módulo \texttt{capture/} do \texttt{vision/}, descrito a seguir.
+
+\section{Pipeline de Visão Computacional (\texttt{vision/})}
+
+O módulo \texttt{vision/} é dividido em cinco submódulos:
+
+\begin{xltabular}{\textwidth}{p{2.6cm} X}
+\toprule
+\textbf{Submódulo} & \textbf{Responsabilidade} \\
+\midrule
+\endhead
+\texttt{capture/} & \texttt{MjpegRecorder} lê um stream MJPEG e grava cada frame em vídeo com um
+  \texttt{.timestamps.csv} (horário real de chegada de cada frame). \texttt{SessionRecorder} roda dois
+  \texttt{MjpegRecorder} (olho e cena) em paralelo, com uma origem de relógio compartilhada, para manter
+  os dois vídeos comparáveis mesmo com jitter de rede diferente em cada câmera. \\
+\texttt{gaze/} & \texttt{icatcher\_adapter.py} roda o modelo iCatcher+ (publicado, treinado
+  especificamente para olhar de bebês) sobre o vídeo do olho e devolve um rótulo por frame
+  (\texttt{left}/\texttt{right}/\texttt{away}/\texttt{noface}/\texttt{nobabyface}/\texttt{none}) --- é a
+  via estável de estimativa do olhar. \\
+\texttt{mapping/} & \texttt{calibration.py} converte cada rótulo do iCatcher+ numa posição horizontal
+  de $-1$ a $1$; \texttt{target\_zone.py} localiza e acompanha o objeto de referência na câmera de cena
+  por template matching multi-escala; \texttt{gaze\_mapper.py} junta as duas posições no mesmo
+  instante, gerando a série de pontos (tempo, posição do objeto, posição do olhar) usada no gráfico do
+  dashboard. \\
+\texttt{pipeline/} & \texttt{run\_session.py} orquestra a gravação e o processamento (modos manual e ao
+  vivo, ver seção~\ref{sec:fluxo-sessao}); \texttt{api\_client.py} é o único ponto de contato com o
+  dashboard --- faz login como médica e envia o resultado pela API, nunca acessando o banco de dados
+  diretamente; \texttt{results.py} permite salvar o resultado localmente (CSV, resumo e gráfico) sem
+  precisar do dashboard rodando. \\
+\texttt{scripts/} & Testes manuais pontuais com vídeo ou câmera real, fora da suíte automatizada
+  (\texttt{check\_camera.py}, \texttt{try\_icatcher.py}, \texttt{try\_target\_zone.py}). \\
+\bottomrule
+\end{xltabular}
+
+Existe também uma via experimental, isolada na branch \texttt{gaze-projection}, que estima uma posição
+contínua do olhar a partir dos landmarks da íris (em vez das três categorias do iCatcher+) e a calibra
+contra a própria posição rastreada do objeto. Essa via não substitui o pipeline estável --- por decisão
+do time, o sistema em produção usa o iCatcher+ --- e, até este relatório, não está ligada ao envio
+automático de resultado para o dashboard.
+
+\section{Interface Web e Backend (\texttt{frontend/})}
+
+O NeuroTrack é um dashboard em Next.js (App Router) com API própria via Route Handlers e banco
+PostgreSQL via Prisma ORM. A autenticação é por sessão simples: cookie \texttt{httpOnly} contendo um
+JWT (biblioteca \texttt{jose}), com senha hasheada por \texttt{bcrypt}. O mesmo projeto pode ser
+empacotado como aplicativo desktop para Windows via Electron (\texttt{main.js} + electron-builder,
+instalador NSIS), pensado para rodar numa única máquina sem depender do usuário abrir o navegador
+manualmente --- nesse modo, cada instalação gera e persiste sua própria chave de autenticação
+(\texttt{AUTH\_SECRET}) em vez de usar uma chave fixa no código.
+
+A API expõe, entre outras, as seguintes rotas:
+
+\begin{xltabular}{\textwidth}{p{6.2cm} X}
+\toprule
+\textbf{Rota} & \textbf{Função} \\
+\midrule
+\endhead
+\texttt{POST /api/auth/login}, \texttt{/logout}, \texttt{GET /api/auth/me} & Autenticação por sessão \\
+\texttt{GET/POST /api/patients}, \texttt{GET/PATCH/DELETE /api/patients/[id]} & Cadastro de pacientes
+  (RF01) \\
+\texttt{POST /api/patients/[id]/sessions} & Inicia uma nova sessão (\texttt{EM\_ANDAMENTO}) \\
+\texttt{POST /api/sessions/[id]/record/start} & Recebe a foto do objeto e sobe o pipeline Python em
+  modo ao vivo \\
+\texttt{POST /api/sessions/[id]/record/stop} & Sinaliza o pipeline para parar de gravar e processar \\
+\texttt{POST /api/sessions/[id]/finish} & Chamada pelo próprio pipeline (\texttt{vision/}) ao final do
+  processamento, para gravar duração, métricas e a série de rastreamento \\
+\texttt{PATCH /api/sessions/[id]/status} & Ajuste manual de status pela médica
+  (\texttt{EM\_ANALISE}/\texttt{SINALIZADA}) \\
+\bottomrule
+\end{xltabular}
+
+\section{Fluxo de Execução de uma Sessão ao Vivo}
+\label{sec:fluxo-sessao}
+
+A tela de nova sessão exibe os dois streams MJPEG das câmeras diretamente em elementos
+\texttt{<img>} --- um stream \texttt{multipart/x-mixed-replace} é reproduzido nativamente pelo
+navegador, sem necessidade de \texttt{<video>} nem de decodificação manual --- e controla a gravação
+real das câmeras, não apenas uma contagem de tempo simulada:
+
+\begin{enumerate}[leftmargin=*]
+\item A médica seleciona uma foto de referência do objeto e clica em ``Iniciar Gravação''. O frontend
+  envia essa foto e as URLs das duas câmeras para \texttt{POST /api/sessions/[id]/record/start}.
+\item Essa rota salva a foto em \texttt{vision/data/templates/<id>.jpg} e sobe, como subprocesso, o
+  comando \texttt{python -m pipeline.run\_session live-record} --- registrado em um mapa de processos
+  em memória (\texttt{lib/liveRecording.ts}), sob a premissa de que o servidor Next.js roda como um
+  único processo local na mesma máquina do ambiente Python.
+\item Enquanto grava, o processo Python fica checando a existência de um arquivo de sinalização
+  (\texttt{.stop}) em vez de depender de uma duração fixa --- mecanismo escolhido por ser seguro entre
+  plataformas (sinais POSIX não são confiáveis no Windows).
+\item Ao clicar em ``Parar Gravação'', o frontend chama \texttt{POST /api/sessions/[id]/record/stop},
+  que apenas cria esse arquivo \texttt{.stop}. A partir daí, o próprio processo Python assume: para a
+  gravação, roda o iCatcher+ e o rastreamento do objeto, e envia o resultado para o dashboard via
+  \texttt{POST /api/sessions/[id]/finish} --- o frontend não participa dessa etapa.
+\item O painel consulta periodicamente \texttt{GET /api/sessions/[id]} até o status deixar de ser
+  \texttt{EM\_ANDAMENTO} (com um tempo-limite de alguns minutos), e então libera o link para a tela de
+  resultados, com o gráfico de posição do objeto versus posição do olhar ao longo da sessão.
+\end{enumerate}
+
+% ===================== 4. MODELAGEM DE DADOS =====================
+\chapter{Modelagem de Dados}
+
+\section{Visão Geral}
+
+O banco de dados é modelado com Prisma ORM sobre PostgreSQL (\texttt{frontend/prisma/schema.prisma}),
+com quatro entidades, todas identificadas por um \texttt{id} do tipo \texttt{cuid()}:
+
+\begin{xltabular}{\textwidth}{p{4cm} X}
+\toprule
+\textbf{Entidade} & \textbf{Papel} \\
+\midrule
+\endhead
+\texttt{Doctor} (\texttt{doctors}) & Conta de login da médica/médico. Cada médica pode conduzir várias
+  sessões. \\
+\texttt{Patient} (\texttt{patients}) & Paciente (bebê) avaliado. Cada paciente pode ter várias sessões
+  de gravação ao longo do tempo. \\
+\texttt{Session} (\texttt{sessions}) & Uma sessão de gravação/teste, ligada a um paciente e,
+  opcionalmente, a uma médica. Guarda as métricas brutas e o estado do fluxo de gravação. \\
+\texttt{TrackingPoint} (\texttt{tracking\_points}) & Uma amostra (tempo, posição do objeto, posição do
+  olhar) por instante de uma sessão --- a série usada no gráfico de resultados. \\
+\bottomrule
+\end{xltabular}
+
+\section{Entidades, Atributos e Dicionário de Dados}
+
+\subsection*{Doctor}
+\begin{xltabular}{\textwidth}{p{4cm} p{2.8cm} X}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descrição} \\
+\midrule
+\endhead
+\texttt{id} & String (cuid) & Identificador único \\
+\texttt{name} & String & Nome da médica \\
+\texttt{role} & String & Função/especialidade; padrão ``Pediatra'' \\
+\texttt{email} & String (único) & E-mail de login \\
+\texttt{passwordHash} & String & Hash bcrypt da senha \\
+\texttt{createdAt} / \texttt{updatedAt} & DateTime & Controle de criação/atualização \\
+\bottomrule
+\end{xltabular}
+
+\subsection*{Patient}
+\begin{xltabular}{\textwidth}{p{4cm} p{2.8cm} X}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descrição} \\
+\midrule
+\endhead
+\texttt{id} & String (cuid) & Identificador único \\
+\texttt{code} & String (único) & Código do paciente (ex.: \texttt{NT-2024-0931}) \\
+\texttt{name} & String & Nome do paciente \\
+\texttt{birthDate} & Date & Data de nascimento \\
+\texttt{gender} & Enum \texttt{Gender} & \texttt{FEMININO} / \texttt{MASCULINO} / \texttt{OUTRO} \\
+\texttt{guardianName} / \texttt{guardianContact} & String & Nome e contato do responsável \\
+\texttt{createdAt} / \texttt{updatedAt} & DateTime & Controle de criação/atualização \\
+\bottomrule
+\end{xltabular}
+
+\subsection*{Session}
+\begin{xltabular}{\textwidth}{p{4cm} p{2.8cm} X}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descrição} \\
+\midrule
+\endhead
+\texttt{id} & String (cuid) & Identificador único \\
+\texttt{patientId} & String (FK) & Paciente da sessão (\texttt{onDelete: Cascade}) \\
+\texttt{doctorId} & String? (FK) & Médica responsável (\texttt{onDelete: SetNull}) \\
+\texttt{status} & Enum \texttt{SessionStatus} & \texttt{EM\_ANDAMENTO} $\rightarrow$ \texttt{CONCLUIDA}
+  (automático, ao final do pipeline); \texttt{EM\_ANALISE} / \texttt{SINALIZADA} (manual, pela médica) \\
+\texttt{startedAt} / \texttt{endedAt} / \texttt{durationSeconds} & DateTime / Int? & Janela de tempo da
+  sessão \\
+\texttt{trackingAccuracy}, \texttt{avgLatencyMs}, \texttt{saccadeCount}, \texttt{fixationDurationMs} &
+  Float? / Int? & Métricas brutas, opcionais; nenhuma delas tem hoje um limiar que decida ``saudável''
+  ou ``sinalizado'' \\
+\texttt{notes} & String? & Observações livres da médica \\
+\bottomrule
+\end{xltabular}
+
+\subsection*{TrackingPoint}
+\begin{xltabular}{\textwidth}{p{4cm} p{2.8cm} X}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descrição} \\
+\midrule
+\endhead
+\texttt{id} & String (cuid) & Identificador único \\
+\texttt{sessionId} & String (FK) & Sessão à qual a amostra pertence (\texttt{onDelete: Cascade}) \\
+\texttt{timeSeconds} & Float & Instante da amostra, em segundos desde o início da sessão \\
+\texttt{objectPosition} & Float & Posição horizontal do objeto ($-1$ a $1$) \\
+\texttt{eyePosition} & Float & Posição horizontal estimada do olhar ($-1$ a $1$) \\
+\bottomrule
+\end{xltabular}
+
+\section{Relacionamentos e Cardinalidades}
+
+\begin{itemize}[leftmargin=*]
+\item \texttt{Doctor} 1 --- N \texttt{Session}: uma médica pode conduzir várias sessões; se a médica
+  for excluída, a sessão permanece (\texttt{doctorId} passa a nulo).
+\item \texttt{Patient} 1 --- N \texttt{Session}: um paciente pode ter várias sessões ao longo do tempo;
+  se o paciente for excluído, todas as suas sessões são excluídas em cascata.
+\item \texttt{Session} 1 --- N \texttt{TrackingPoint}: cada sessão concluída gera uma série de pontos de
+  rastreamento, escrita de uma só vez quando o pipeline finaliza a sessão; se a sessão for excluída,
+  seus pontos são excluídos em cascata.
+\item Há índices em \texttt{Session.patientId} e \texttt{TrackingPoint.sessionId}, já que toda consulta
+  de histórico de sessões ou de resultados filtra por um desses dois campos.
+\end{itemize}
+
+% ===================== 5. ESTADO ATUAL =====================
+\chapter{Estado Atual e Próximos Passos}
+
+\section{O que já funciona de ponta a ponta}
+
+Hoje o sistema já cobre o caminho completo de uma sessão: cadastro do paciente, visualização ao vivo
+das duas câmeras no painel, controle real de início/fim de gravação (não uma simulação de tempo),
+gravação sincronizada dos dois vídeos, processamento automático com o iCatcher+ e o rastreamento do
+objeto ao final da gravação, envio do resultado para o dashboard e exibição do gráfico de posição do
+objeto versus posição do olhar na tela de resultados.
+
+\section{Limitações conhecidas}
+\label{sec:limitacoes}
+
+\begin{itemize}[leftmargin=*]
+\item Não há cálculo de uma porcentagem de tempo em que o olhar acompanha o objeto (RF06) --- os dados
+  brutos existem (\texttt{TrackingPoint}), mas essa métrica agregada ainda não é calculada.
+\item Não há limiar definido para decidir, a partir das métricas, se uma sessão deve ser marcada como
+  ``sinalizada'' --- essa decisão clínica é hoje inteiramente manual.
+\item Não há geração de relatório em PDF (RF09).
+\item O stream MJPEG das placas não tem autenticação nem HTTPS --- adequado apenas a uma rede local de
+  confiança, conforme já documentado no \texttt{Firmware/README.md}.
+\item A via experimental de projeção contínua do olhar (branch \texttt{gaze-projection}) ainda não está
+  conectada ao envio automático de resultado para o dashboard.
+\end{itemize}
+
+\section{Próximos passos}
+
+\begin{enumerate}[leftmargin=*]
+\item Definir e implementar o cálculo da porcentagem de acompanhamento (RF06) a partir da série de
+  \texttt{TrackingPoint} já existente.
+\item Definir, junto com orientação clínica, os limiares que classificariam uma sessão como
+  potencialmente sinalizada, substituindo a marcação hoje totalmente manual.
+\item Implementar a geração de relatório em PDF da sessão (RF09).
+\item Avaliar a migração da via experimental de projeção contínua do olhar para o pipeline estável,
+  caso ela se mostre suficientemente confiável.
+\end{enumerate}
+
+% ===================== ANEXO A =====================
+\chapter*{ANEXO A --- Código-Fonte, Stack e Execução}
+\addcontentsline{toc}{chapter}{ANEXO A --- Código-Fonte, Stack e Execução}
+
+\begin{xltabular}{\textwidth}{p{4cm} X}
+\toprule
+\textbf{Item} & \textbf{Detalhe} \\
+\midrule
+\endhead
+Repositório & \url{https://github.com/LuanGabriel00/NeuroEYE} \\
+Stack --- Firmware & ESP-IDF 6.x, ESP32-S3-N16R8, driver \texttt{usb\_host\_uvc}, mDNS (componentes
+  Espressif) \\
+Stack --- Visão Computacional & Python 3, OpenCV, iCatcher+ (modelo publicado para olhar de bebês),
+  ffmpeg, pytest \\
+Stack --- Interface Web & Next.js 16 / React 19 / Tailwind v4, Prisma ORM 7
+  (\texttt{@prisma/adapter-pg}), PostgreSQL, Electron (empacotamento desktop opcional) \\
+Como executar localmente & \texttt{Firmware/README.md} (gravação das placas), \texttt{vision/README.md}
+  (ambiente Python e pipeline) e \texttt{frontend/README.md} (dashboard, banco de dados e integração
+  com a gravação ao vivo) trazem, cada um, o passo a passo completo do seu módulo. \\
+\bottomrule
+\end{xltabular}
+
+\end{document}

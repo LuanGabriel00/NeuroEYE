@@ -10,6 +10,32 @@ e PostgreSQL via Prisma. Autenticação simples por sessão (cookie + JWT).
   driver `pg`, o que simplifica bastante o Docker)
 - PostgreSQL
 - Auth: cookie httpOnly com JWT (`jose`) + senha com `bcryptjs`
+- Empacotamento desktop opcional via Electron (`main.js` + `electron-builder`)
+  — ver [Desktop (Electron)](#desktop-electron) abaixo
+
+## Modelo de dados
+
+4 tabelas (`prisma/schema.prisma`), todas com `id` `cuid()`:
+
+- **Doctor** (`doctors`) — médica/login. `email` único, `passwordHash`
+  (bcrypt). Uma médica tem várias sessões.
+- **Patient** (`patients`) — paciente (bebê). `code` único (ex.:
+  `NT-2024-0931`), nome, data de nascimento, gênero, nome/contato do
+  responsável.
+- **Session** (`sessions`) — uma sessão de gravação/teste, ligada a um
+  paciente (`onDelete: Cascade`) e opcionalmente a uma médica (`onDelete:
+  SetNull`). `status` (`EM_ANDAMENTO` → `CONCLUIDA`, depois `EM_ANALISE`/
+  `SINALIZADA` manual) é só o estado do fluxo, não um veredito clínico — ver
+  a seção abaixo. Guarda as métricas brutas (`trackingAccuracy`,
+  `avgLatencyMs`, `saccadeCount`, `fixationDurationMs`), todas opcionais e
+  hoje não preenchidas pelo pipeline (ver `vision/pipeline/run_session.py`).
+- **TrackingPoint** (`tracking_points`) — uma amostra `(timeSeconds,
+  objectPosition, eyePosition)` por instante da sessão; é o que alimenta o
+  gráfico "Posição do Objeto vs Posição do Olhar" na tela de resultados.
+  Escrita de uma vez só, quando a sessão termina (`POST .../finish`).
+
+Índices em `Session.patientId` e `TrackingPoint.sessionId` (toda consulta de
+sessão/resultado filtra por um dos dois).
 
 ## Importante: métricas clínicas ainda não têm limiares definidos
 
@@ -47,9 +73,12 @@ limiares forem definidos, é só plugar a regra onde esse campo é setado.
      docker compose up -d db
      ```
 
-     Com `DATABASE_URL="postgresql://neuroeye:neuroeye@localhost:5432/neuroeye?schema=public"`.
+     Com `DATABASE_URL="postgresql://neuroeye:neuroeye@localhost:5433/neuroeye?schema=public"`.
 
 3. Copie `.env.example` para `.env` e preencha `DATABASE_URL` e `AUTH_SECRET`.
+   `NEXT_PUBLIC_EYE_CAMERA_URL`/`NEXT_PUBLIC_SCENE_CAMERA_URL` já vêm com um
+   valor padrão (os nomes mDNS das placas — ver `Firmware/README.md`); só
+   precisa mudar se as suas placas tiverem outro nome.
 
 4. Rode as migrations e o seed (cria uma conta de médica + pacientes de
    exemplo):
@@ -94,9 +123,64 @@ exceto `/api/auth/*`.
   (`EM_ANDAMENTO`)
 - `GET /api/sessions`, `GET/DELETE /api/sessions/[id]`
 - `POST /api/sessions/[id]/finish` — encerra a sessão e grava
-  duração/métricas/série de rastreamento (tudo opcional — sem hardware
-  ainda, só a duração é real)
+  duração/métricas/série de rastreamento; é o `vision/pipeline` quem chama
+  essa rota ao final do processamento (ver seção abaixo), não o navegador
 - `PATCH /api/sessions/[id]/status` — ajuste manual de status pelo médico
+- `POST /api/sessions/[id]/record/start` — recebe a foto do objeto
+  (`multipart/form-data`) e sobe o pipeline Python em modo ao vivo
+- `POST /api/sessions/[id]/record/stop` — sinaliza esse processo pra parar
+  de gravar e processar sozinho
+
+## Gravação ao vivo (integração com o `vision/`)
+
+A tela "Nova sessão" (`components/LiveSessionPanel.tsx`) não só mostra os
+streams MJPEG das câmeras (`<img src={NEXT_PUBLIC_EYE_CAMERA_URL}>` — um
+`<img>` reproduz `multipart/x-mixed-replace` nativamente, sem precisar de
+`<video>`), ela também controla a gravação de verdade:
+
+1. **Iniciar Gravação** → `POST /api/sessions/[id]/record/start`
+   ([route.ts](app/api/sessions/[id]/record/start/route.ts)): salva a foto do
+   objeto em `vision/data/templates/<id>.jpg` e sobe
+   `python -m pipeline.run_session live-record` como subprocesso (via
+   `.venv/Scripts/python.exe` dentro de `vision/`), registrado num mapa em
+   memória (`lib/liveRecording.ts`) — assume que este servidor Next.js roda
+   como um único processo local, o que vale pra este projeto (ver
+   `vision/README.md` pro que esse comando faz).
+2. **Parar Gravação** → `POST /api/sessions/[id]/record/stop`
+   ([route.ts](app/api/sessions/[id]/record/stop/route.ts)): só cria o
+   arquivo `vision/data/sessions/<id>/.stop`, que o processo Python já está
+   checando. A partir daí quem continua é o próprio Python: ele para de
+   gravar, roda o iCatcher+ e o rastreamento do objeto, e manda o resultado
+   pro dashboard sozinho via `POST /api/sessions/[id]/finish`.
+3. O painel fica consultando `GET /api/sessions/[id]` a cada poucos segundos
+   até o `status` sair de `EM_ANDAMENTO` (vira `CONCLUIDA`) — com um timeout
+   de alguns minutos, caso o processamento trave ou falhe. Qualquer erro do
+   lado Python fica em `vision/data/sessions/<id>/pipeline.log`.
+
+Pré-requisito: o ambiente virtual do `vision/` (`vision/.venv`) já criado e
+com as dependências instaladas (ver `vision/README.md`), e `vision/.env` com
+`NEUROEYE_EMAIL`/`NEUROEYE_PASSWORD` de uma médica válida — é essa conta que
+o pipeline usa pra logar e mandar o resultado. Sem hardware de verdade (placas
+desligadas ou fora da rede), a gravação simplesmente não captura frame
+nenhum e o processamento depois falha por falta de vídeo — o painel mostra
+isso através do timeout acima, e o motivo fica no `pipeline.log`.
+
+## Desktop (Electron)
+
+`main.js` empacota o dashboard como app desktop (Windows, instalador NSIS)
+via `electron-builder`, pensado pra rodar numa máquina só, sem precisar
+abrir o navegador manualmente:
+
+```bash
+npm run electron:dev     # roda o Next em dev + abre uma janela Electron apontando pra ele
+npm run electron:build   # build de produção (Next standalone) + empacota o instalador .exe
+```
+
+Em produção (`app.isPackaged`), o Electron sobe o build `standalone` do
+Next como subprocesso filho, com `AUTH_SECRET` gerado e persistido por
+instalação (`userData/auth-secret.txt`) em vez de fixo no código, e espera a
+porta 3000 responder antes de abrir a janela. `DATABASE_URL` aponta pro
+Postgres local (`docker-compose.yml`, porta 5433).
 
 ## Comandos úteis do Prisma
 
