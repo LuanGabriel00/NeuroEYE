@@ -5,7 +5,7 @@ from pathlib import Path
 from capture.session_recorder import SessionRecorder, paths_for, session_dir
 from gaze.icatcher_adapter import run_icatcher
 from mapping.calibration import load_calibration
-from mapping.gaze_mapper import map_to_tracking_points
+from mapping.gaze_mapper import compute_tracking_percentage, map_to_tracking_points
 from mapping.target_zone import build_object_position_fn, track_object
 from pipeline.api_client import DashboardClient
 from pipeline.results import save_results
@@ -53,7 +53,8 @@ def process(session_id: str, template_path: Path, profile: str = "default"):
     client = DashboardClient()
     client.login()
     duration_seconds = int(points[-1].time_seconds) if points else 0
-    return client.finish_session(session_id, duration_seconds, points)
+    tracking_accuracy = compute_tracking_percentage(points)
+    return client.finish_session(session_id, duration_seconds, points, tracking_accuracy=tracking_accuracy)
 
 
 def main():

@@ -48,7 +48,12 @@ data/       vídeos, templates e arquivos intermediários (gitignored)
   iCatcher+ (já convertido pela calibração) + posição do objeto no mesmo
   instante → lista de `TrackingPoint(time_seconds, object_position,
   eye_position)`, o mesmo formato que o dashboard guarda e desenha no
-  gráfico.
+  gráfico. `compute_tracking_percentage`: a partir dessa lista, calcula a
+  porcentagem de pontos em que olho e objeto estão do mesmo lado (ambos
+  `< 0` ou ambos `> 0`) — como o iCatcher+ só dá `left`/`right` (nunca uma
+  posição contínua), "mesmo lado" é o critério mais fino que dá pra usar; não
+  é a mesma coisa que "o olhar caiu exatamente sobre o objeto". `None` quando
+  não há pontos. É o valor enviado como `trackingAccuracy` pro dashboard.
 - **`pipeline/run_session.py`** — orquestra tudo. Ver "Fluxo de uma sessão"
   abaixo.
 - **`pipeline/api_client.py`** — `DashboardClient`: único ponto de contato

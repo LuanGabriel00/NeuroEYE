@@ -39,3 +39,24 @@ def map_to_tracking_points(
             )
         )
     return points
+
+
+def compute_tracking_percentage(points: List[TrackingPoint]) -> Optional[float]:
+    """Percentage of points where the eye is on the same side as the object
+    (both left of center or both right of center). iCatcher+ only ever gives
+    a left/right eye_position (see mapping.calibration), so "on the same
+    side" is the most this pipeline can claim about "the eye is following
+    the object" — it does not mean the gaze falls exactly on the object.
+    Returns None when there are no points to measure (can't compute a rate
+    from zero samples, and 0.0 would misleadingly read as "never tracked").
+    """
+    if not points:
+        return None
+
+    def same_side(p: TrackingPoint) -> bool:
+        return (p.eye_position < 0 and p.object_position < 0) or (
+            p.eye_position > 0 and p.object_position > 0
+        )
+
+    matches = sum(1 for p in points if same_side(p))
+    return matches / len(points) * 100.0

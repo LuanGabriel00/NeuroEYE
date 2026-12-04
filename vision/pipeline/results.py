@@ -2,7 +2,7 @@ import csv
 from pathlib import Path
 from typing import List
 
-from mapping.gaze_mapper import TrackingPoint
+from mapping.gaze_mapper import TrackingPoint, compute_tracking_percentage
 
 
 def save_csv(points: List[TrackingPoint], output_dir: Path) -> Path:
@@ -23,10 +23,13 @@ def summarize(points: List[TrackingPoint]) -> str:
     duration = points[-1].time_seconds
     diffs = [abs(p.object_position - p.eye_position) for p in points]
     avg_diff = sum(diffs) / len(diffs)
+    tracking_percentage = compute_tracking_percentage(points)
     return (
         f"{len(points)} pontos, {duration:.1f}s de sessão.\n"
         f"Diferença média |objeto - olho|: {avg_diff:.2f} "
-        f"(escala -1..1, onde 0 = exatamente alinhado; não é um limiar clínico, só uma medida bruta)"
+        f"(escala -1..1, onde 0 = exatamente alinhado; não é um limiar clínico, só uma medida bruta)\n"
+        f"Olho do mesmo lado do objeto em {tracking_percentage:.1f}% dos pontos "
+        f"(mesmo critério enviado como trackingAccuracy pro dashboard)"
     )
 
 

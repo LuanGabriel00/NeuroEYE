@@ -26,6 +26,45 @@ def test_process_wires_gaze_and_object_tracking_into_dashboard_call(monkeypatch,
     assert args[0] == "session123"
 
 
+def test_process_passes_tracking_percentage_to_dashboard(monkeypatch, tmp_path):
+    fake_paths = MagicMock(eye_video=tmp_path / "eye.mp4", scene_video=tmp_path / "scene.mp4")
+    monkeypatch.setattr(run_session, "paths_for", lambda session_id: fake_paths)
+    monkeypatch.setattr(
+        run_session,
+        "run_icatcher",
+        lambda video, timestamps_path=None: [
+            GazeSample(time_seconds=0.0, label="left", confidence=0.9),
+            GazeSample(time_seconds=1.0, label="right", confidence=0.9),
+        ],
+    )
+    # object_position_fn always returns 0.0 (default, no object samples), so
+    # neither point lands on either side -> 0% by the same-side criterion.
+    monkeypatch.setattr(run_session, "track_object", lambda video, template, timestamps_path=None: [])
+
+    fake_client = MagicMock()
+    monkeypatch.setattr(run_session, "DashboardClient", lambda: fake_client)
+
+    run_session.process("session123", Path("template.jpg"))
+
+    _, kwargs = fake_client.finish_session.call_args
+    assert kwargs["tracking_accuracy"] == 0.0
+
+
+def test_process_passes_none_tracking_percentage_when_no_points(monkeypatch, tmp_path):
+    fake_paths = MagicMock(eye_video=tmp_path / "eye.mp4", scene_video=tmp_path / "scene.mp4")
+    monkeypatch.setattr(run_session, "paths_for", lambda session_id: fake_paths)
+    monkeypatch.setattr(run_session, "run_icatcher", lambda video, timestamps_path=None: [])
+    monkeypatch.setattr(run_session, "track_object", lambda video, template, timestamps_path=None: [])
+
+    fake_client = MagicMock()
+    monkeypatch.setattr(run_session, "DashboardClient", lambda: fake_client)
+
+    run_session.process("session123", Path("template.jpg"))
+
+    _, kwargs = fake_client.finish_session.call_args
+    assert kwargs["tracking_accuracy"] is None
+
+
 def test_process_reports_zero_duration_when_no_points_found(monkeypatch, tmp_path):
     fake_paths = MagicMock(eye_video=tmp_path / "eye.mp4", scene_video=tmp_path / "scene.mp4")
     monkeypatch.setattr(run_session, "paths_for", lambda session_id: fake_paths)

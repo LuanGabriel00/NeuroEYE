@@ -27,8 +27,11 @@ e PostgreSQL via Prisma. Autenticação simples por sessão (cookie + JWT).
   SetNull`). `status` (`EM_ANDAMENTO` → `CONCLUIDA`, depois `EM_ANALISE`/
   `SINALIZADA` manual) é só o estado do fluxo, não um veredito clínico — ver
   a seção abaixo. Guarda as métricas brutas (`trackingAccuracy`,
-  `avgLatencyMs`, `saccadeCount`, `fixationDurationMs`), todas opcionais e
-  hoje não preenchidas pelo pipeline (ver `vision/pipeline/run_session.py`).
+  `avgLatencyMs`, `saccadeCount`, `fixationDurationMs`), todas opcionais.
+  `trackingAccuracy` já é preenchida pelo pipeline (porcentagem dos pontos em
+  que olho e objeto estão do mesmo lado — ver
+  `mapping.gaze_mapper.compute_tracking_percentage`); as outras três ainda
+  não (ver `vision/pipeline/run_session.py`).
 - **TrackingPoint** (`tracking_points`) — uma amostra `(timeSeconds,
   objectPosition, eyePosition)` por instante da sessão; é o que alimenta o
   gráfico "Posição do Objeto vs Posição do Olhar" na tela de resultados.

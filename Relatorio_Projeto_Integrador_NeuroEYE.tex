@@ -176,7 +176,8 @@ RF04 & Detectar a posição de um objeto em movimento na câmera frontal. & Impl
 RF05 & Estimar a direção do olhar do bebê a partir da câmera voltada ao olho. & Implementado
   (iCatcher+, via estável); projeção contínua é experimental, em branch separada \\
 RF06 & Sincronizar os dois fluxos de vídeo e calcular a porcentagem de tempo em que o olhar acompanha
-  o objeto. & Parcial --- sincronização implementada; cálculo da porcentagem ainda não \\
+  o objeto. & Implementado --- \texttt{compute\_tracking\_percentage}
+  (\texttt{vision/mapping/gaze\_mapper.py}), enviado como \texttt{trackingAccuracy} \\
 RF07 & Gravar os vídeos e os resultados, vinculados ao paciente. & Implementado \\
 RF08 & Exibir gráficos comparando a posição do objeto e a do olhar. & Implementado \\
 RF09 & Gerar relatório da sessão em PDF. & Não implementado \\
@@ -469,15 +470,16 @@ com quatro entidades, todas identificadas por um \texttt{id} do tipo \texttt{cui
 Hoje o sistema já cobre o caminho completo de uma sessão: cadastro do paciente, visualização ao vivo
 das duas câmeras no painel, controle real de início/fim de gravação (não uma simulação de tempo),
 gravação sincronizada dos dois vídeos, processamento automático com o iCatcher+ e o rastreamento do
-objeto ao final da gravação, envio do resultado para o dashboard e exibição do gráfico de posição do
-objeto versus posição do olhar na tela de resultados.
+objeto ao final da gravação, cálculo da porcentagem de tempo em que o olhar acompanha o objeto, envio
+do resultado para o dashboard e exibição do gráfico e da porcentagem na tela de resultados.
 
 \section{Limitações conhecidas}
 \label{sec:limitacoes}
 
 \begin{itemize}[leftmargin=*]
-\item Não há cálculo de uma porcentagem de tempo em que o olhar acompanha o objeto (RF06) --- os dados
-  brutos existem (\texttt{TrackingPoint}), mas essa métrica agregada ainda não é calculada.
+\item A métrica de acompanhamento (RF06) considera só se o olhar está do mesmo lado do objeto
+  (esquerda/direita), não se cai exatamente sobre ele --- limitação do próprio iCatcher+, que não dá
+  uma posição contínua do olhar, só uma categoria.
 \item Não há limiar definido para decidir, a partir das métricas, se uma sessão deve ser marcada como
   ``sinalizada'' --- essa decisão clínica é hoje inteiramente manual.
 \item Não há geração de relatório em PDF (RF09).
@@ -490,8 +492,6 @@ objeto versus posição do olhar na tela de resultados.
 \section{Próximos passos}
 
 \begin{enumerate}[leftmargin=*]
-\item Definir e implementar o cálculo da porcentagem de acompanhamento (RF06) a partir da série de
-  \texttt{TrackingPoint} já existente.
 \item Definir, junto com orientação clínica, os limiares que classificariam uma sessão como
   potencialmente sinalizada, substituindo a marcação hoje totalmente manual.
 \item Implementar a geração de relatório em PDF da sessão (RF09).
