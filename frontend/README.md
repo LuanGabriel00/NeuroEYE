@@ -125,6 +125,10 @@ exceto `/api/auth/*`.
 - `GET/POST /api/patients/[id]/sessions` — `POST` inicia uma sessão
   (`EM_ANDAMENTO`)
 - `GET /api/sessions`, `GET/DELETE /api/sessions/[id]`
+- `GET /api/sessions/[id]/report` — gera o relatório em PDF da sessão
+  (`lib/sessionReport.ts`, via `pdfkit`): dados do paciente, da sessão, as
+  métricas brutas e o gráfico objeto-vs-olho desenhado à mão (sem depender de
+  navegador headless). Botão "Baixar relatório (PDF)" na tela de resultados.
 - `POST /api/sessions/[id]/finish` — encerra a sessão e grava
   duração/métricas/série de rastreamento; é o `vision/pipeline` quem chama
   essa rota ao final do processamento (ver seção abaixo), não o navegador

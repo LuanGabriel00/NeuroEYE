@@ -180,7 +180,8 @@ RF06 & Sincronizar os dois fluxos de vídeo e calcular a porcentagem de tempo em
   (\texttt{vision/mapping/gaze\_mapper.py}), enviado como \texttt{trackingAccuracy} \\
 RF07 & Gravar os vídeos e os resultados, vinculados ao paciente. & Implementado \\
 RF08 & Exibir gráficos comparando a posição do objeto e a do olhar. & Implementado \\
-RF09 & Gerar relatório da sessão em PDF. & Não implementado \\
+RF09 & Gerar relatório da sessão em PDF. & Implementado --- \texttt{lib/sessionReport.ts} (biblioteca
+  \texttt{pdfkit}), rota \texttt{GET /api/sessions/[id]/report} \\
 RF10 & Avisar quando uma câmera perder sinal ou conexão durante o teste. & Implementado (indicação
   ``Sem sinal'' em tempo real no painel) \\
 \bottomrule
@@ -471,7 +472,9 @@ Hoje o sistema já cobre o caminho completo de uma sessão: cadastro do paciente
 das duas câmeras no painel, controle real de início/fim de gravação (não uma simulação de tempo),
 gravação sincronizada dos dois vídeos, processamento automático com o iCatcher+ e o rastreamento do
 objeto ao final da gravação, cálculo da porcentagem de tempo em que o olhar acompanha o objeto, envio
-do resultado para o dashboard e exibição do gráfico e da porcentagem na tela de resultados.
+do resultado para o dashboard, exibição do gráfico e da porcentagem na tela de resultados, e geração de
+um relatório em PDF da sessão (RF09) para download, com os dados do paciente, as métricas e o mesmo
+gráfico objeto-vs-olho.
 
 \section{Limitações conhecidas}
 \label{sec:limitacoes}
@@ -482,7 +485,6 @@ do resultado para o dashboard e exibição do gráfico e da porcentagem na tela 
   uma posição contínua do olhar, só uma categoria.
 \item Não há limiar definido para decidir, a partir das métricas, se uma sessão deve ser marcada como
   ``sinalizada'' --- essa decisão clínica é hoje inteiramente manual.
-\item Não há geração de relatório em PDF (RF09).
 \item O stream MJPEG das placas não tem autenticação nem HTTPS --- adequado apenas a uma rede local de
   confiança, conforme já documentado no \texttt{Firmware/README.md}.
 \item A via experimental de projeção contínua do olhar (branch \texttt{gaze-projection}) ainda não está
@@ -494,7 +496,6 @@ do resultado para o dashboard e exibição do gráfico e da porcentagem na tela 
 \begin{enumerate}[leftmargin=*]
 \item Definir, junto com orientação clínica, os limiares que classificariam uma sessão como
   potencialmente sinalizada, substituindo a marcação hoje totalmente manual.
-\item Implementar a geração de relatório em PDF da sessão (RF09).
 \item Avaliar a migração da via experimental de projeção contínua do olhar para o pipeline estável,
   caso ela se mostre suficientemente confiável.
 \end{enumerate}

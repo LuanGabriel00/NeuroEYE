@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Download } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import PatientHeader from "@/components/PatientHeader";
 import StatCard from "@/components/StatCard";
@@ -25,11 +26,20 @@ export default async function SessionResultsPage({
         patient={session.patient}
         badgeLabel="Análise dos resultados"
         actions={
-          <DeleteButton
-            url={`/api/sessions/${session.id}`}
-            confirmMessage="Excluir esta sessão e todos os seus dados de rastreamento? Essa ação não pode ser desfeita."
-            redirectTo={`/pacientes/${session.patient.id}`}
-          />
+          <div className="flex items-center gap-4">
+            <a
+              href={`/api/sessions/${session.id}/report`}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline"
+            >
+              <Download size={14} />
+              Baixar relatório (PDF)
+            </a>
+            <DeleteButton
+              url={`/api/sessions/${session.id}`}
+              confirmMessage="Excluir esta sessão e todos os seus dados de rastreamento? Essa ação não pode ser desfeita."
+              redirectTo={`/pacientes/${session.patient.id}`}
+            />
+          </div>
         }
       />
 
