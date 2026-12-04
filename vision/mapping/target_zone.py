@@ -16,101 +16,88 @@ class ObjectSample:
 
 
 class PlateTracker:
-    """Finds a known object in a video frame by multi-scale template
-    matching, then follows it with CSRT between detections.
+    """Finds a known object in a video frame by color — its dominant HSV hue,
+    read off the reference photo.
 
-    Ported from joaovpavan/child-eye-tracking's postprocessing/plate_tracker.py
-    (MIT license) — same approach (CLAHE + multi-scale TM_CCOEFF_NORMED,
-    CSRT for the frames in between), trimmed to the bounding box only, since
-    this pipeline only needs a horizontal position, not rotation (the
-    original never estimated rotation either — its `angle` field was always
-    0.0 for this method).
+    Grayscale template matching (this tracker's original approach, ported
+    from joaovpavan/child-eye-tracking's postprocessing/plate_tracker.py,
+    MIT license) turned out unreliable for a plain, softly-textured plush
+    toy: CLAHE's local contrast boost makes a flat wall or floor look
+    "textured" enough to outscore the real object. This object class is
+    typically a saturated, single-color toy that stands out from the room
+    around it, so matching by color is both simpler and far more robust —
+    robust and cheap enough, in fact, to just re-detect every frame rather
+    than track between detections: a CSRT/MIL tracker started from a good
+    detection would still drift onto nearby same-hue clutter (a patterned
+    shirt, say) and, unlike the color mask, never self-corrects once it
+    locks onto the wrong region.
     """
 
-    def __init__(self, template_path: Path, detect_interval: int = 15, match_threshold: float = 0.35):
-        self.detect_interval = detect_interval
-        self.match_threshold = match_threshold
+    @staticmethod
+    def _autocrop(template_bgr: np.ndarray, margin: int = 10) -> np.ndarray:
+        """Crops a reference photo down to its non-background bounding box,
+        so a product shot's white margins don't dilute the color sample
+        taken from it."""
+        gray = cv2.cvtColor(template_bgr, cv2.COLOR_BGR2GRAY)
+        mask = gray < 235
+        if not mask.any():
+            return template_bgr
+        ys, xs = np.where(mask)
+        y0, y1 = max(0, ys.min() - margin), min(template_bgr.shape[0], ys.max() + margin)
+        x0, x1 = max(0, xs.min() - margin), min(template_bgr.shape[1], xs.max() + margin)
+        return template_bgr[y0:y1, x0:x1]
 
-        self.template = cv2.imread(str(template_path), cv2.IMREAD_GRAYSCALE)
-        if self.template is None:
+    @classmethod
+    def _dominant_hue(cls, template_bgr: np.ndarray) -> int:
+        """Median hue (OpenCV's 0-179 scale) of the template's non-background,
+        non-washed-out pixels — excluding low-saturation/near-white/near-black
+        pixels keeps shadows, highlights and background from skewing it."""
+        cropped = cls._autocrop(template_bgr)
+        hsv = cv2.cvtColor(cropped, cv2.COLOR_BGR2HSV)
+        h, s, v = cv2.split(hsv)
+        valid = (s > 60) & (v > 60) & (v < 250)
+        if not valid.any():
+            raise ValueError("Não consegui achar uma cor dominante no template do objeto")
+        return int(np.median(h[valid]))
+
+    def __init__(
+        self,
+        template_path: Path,
+        hue_tolerance: int = 12,
+        min_area_fraction: float = 0.003,
+    ):
+        self.hue_tolerance = hue_tolerance
+        self.min_area_fraction = min_area_fraction
+
+        template_bgr = cv2.imread(str(template_path), cv2.IMREAD_COLOR)
+        if template_bgr is None:
             raise FileNotFoundError(f"Não consegui ler o template do objeto: {template_path}")
-        self.template_h, self.template_w = self.template.shape[:2]
+        self.target_hue = self._dominant_hue(template_bgr)
 
-        self._clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
-        blurred = cv2.GaussianBlur(self.template, (3, 3), 0)
-        self.template_clahe = self._clahe.apply(blurred)
+    def _detect(self, frame_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
+        hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
+        # A printed fabric pattern can carry flecks close enough in hue to the
+        # object to pass a looser mask — saturation/value this high mostly
+        # survive on a solidly-colored, well-lit object, not a dim pattern.
+        lower = np.array([max(0, self.target_hue - self.hue_tolerance), 80, 150])
+        upper = np.array([min(179, self.target_hue + self.hue_tolerance), 255, 255])
+        mask = cv2.inRange(hsv, lower, upper)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
 
-        self._tracker = None
-        self._frame_count = 0
-
-    def _create_tracker(self):
-        # CSRT lived on cv2 directly pre-4.5, then moved to cv2.legacy, and
-        # this OpenCV build (5.x) dropped it entirely in favour of the
-        # learned trackers below — try all three so this keeps working
-        # across the OpenCV version whoever runs it happens to have.
-        for factory in (
-            lambda: cv2.TrackerCSRT_create(),
-            lambda: cv2.legacy.TrackerCSRT_create(),
-            lambda: cv2.TrackerMIL_create(),
-        ):
-            try:
-                return factory()
-            except AttributeError:
-                continue
-        return None
-
-    def _detect(self, frame_gray: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
-        fh, fw = frame_gray.shape[:2]
-        denoised = cv2.GaussianBlur(frame_gray, (3, 3), 0)
-        enhanced = self._clahe.apply(denoised)
-
-        min_w = max(20, int(fw * 0.08))
-        max_w = min(fw - 4, int(fw * 0.95))
-        if min_w >= max_w:
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
             return None
-
-        scales = np.geomspace(min_w / max(1, self.template_w), max_w / max(1, self.template_w), num=10)
-
-        best_val, best_loc, best_tw, best_th = -1.0, None, 0, 0
-        for scale in scales:
-            tw, th = int(self.template_w * scale), int(self.template_h * scale)
-            if tw < 20 or th < 20 or tw >= fw or th >= fh:
-                continue
-            resized = cv2.resize(self.template_clahe, (tw, th), interpolation=cv2.INTER_AREA)
-            result = cv2.matchTemplate(enhanced, resized, cv2.TM_CCOEFF_NORMED)
-            _, max_val, _, max_loc = cv2.minMaxLoc(result)
-            if max_val > best_val:
-                best_val, best_loc, best_tw, best_th = max_val, max_loc, tw, th
-
-        if best_val < self.match_threshold or best_loc is None:
+        largest = max(contours, key=cv2.contourArea)
+        frame_area = frame_bgr.shape[0] * frame_bgr.shape[1]
+        if cv2.contourArea(largest) < self.min_area_fraction * frame_area:
             return None
-        x, y = best_loc
-        return (x, y, best_tw, best_th)
+        return cv2.boundingRect(largest)
 
     def track(self, frame: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
         """Returns the object's (x, y, w, h) bounding box in `frame`, or None
         if it wasn't found this frame."""
-        self._frame_count += 1
-
-        if self._tracker is not None:
-            ok, box = self._tracker.update(frame)
-            if ok:
-                return tuple(map(int, box))
-            self._tracker = None
-
-        if self._frame_count % self.detect_interval == 0 or self._tracker is None:
-            frame_gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            bbox = self._detect(frame_gray)
-            if bbox is not None:
-                tracker = self._create_tracker()
-                if tracker is not None:
-                    try:
-                        tracker.init(frame, bbox)
-                        self._tracker = tracker
-                    except cv2.error:
-                        self._tracker = None
-                return bbox
-        return None
+        return self._detect(frame)
 
 
 def track_object(
