@@ -99,6 +99,64 @@ limiares forem definidos, é só plugar a regra onde esse campo é setado.
    npm run dev
    ```
 
+## Como usar (passo a passo com prints)
+
+Login de desenvolvimento (criado pelo `npm run db:seed`):
+`sarah.jenkins@neurotrack.app` / `neurotrack-dev`.
+
+![Tela de login do NeuroTrack](../docs/imagens/login.jpg)
+
+### 1. Ver/cadastrar pacientes ("bebês")
+
+A tela **Pacientes** lista todo mundo já cadastrado, com código, idade,
+gênero e quantas sessões cada um já tem:
+
+![Lista de pacientes cadastrados](../docs/imagens/lista_pacientes.jpg)
+
+Clique em **Registrar paciente** (canto superior direito) pra abrir o
+formulário de cadastro — nome, data de nascimento, gênero e contato do
+responsável. O código (`NT-AAAA-NNNN`) é gerado sozinho ao salvar:
+
+![Formulário de registro de novo paciente](../docs/imagens/novo_paciente.jpg)
+
+### 2. Abrir o perfil e iniciar uma nova sessão
+
+Clicando em **Ver perfil** na lista de pacientes você cai no histórico de
+sessões daquele paciente — sessões concluídas mostram a precisão de
+rastreamento direto na tabela, e sessões que ficaram "Em andamento" (gravação
+começada e nunca terminada — normalmente por falha de câmera, ver
+[limitações no README principal](../README.md#limitações-conhecidas-e-diagnóstico-de-problemas))
+podem ser retomadas em **Continuar**:
+
+![Perfil do paciente com o histórico de sessões](../docs/imagens/perfil_paciente_sessoes.jpg)
+
+O botão **Nova Sessão** leva pra tela de gravação (`LiveSessionPanel.tsx`),
+com o preview das duas câmeras, o campo pra subir a foto do objeto de
+referência (obrigatório antes de **Iniciar Gravação**) e o cronômetro. Se as
+placas estiverem desligadas, fora da rede, ou travadas (ver limitações acima),
+é isso que aparece — "Sem sinal" nas duas câmeras:
+
+![Tela de nova sessão sem sinal de câmera](../docs/imagens/nova_sessao_sem_sinal.jpg)
+
+Com as câmeras respondendo, **Iniciar Gravação** sobe o pipeline Python de
+verdade (ver [Gravação ao vivo](#gravação-ao-vivo-integração-com-o-vision)
+abaixo); **Parar Gravação** encerra a captura e dispara o processamento
+(iCatcher+ + rastreamento do objeto) automaticamente.
+
+### 3. Ver o resultado de uma sessão concluída
+
+Pela tabela de sessões do paciente, **Ver Resultados** abre o gráfico "Posição
+do Objeto vs Posição do Olhar", a precisão de rastreamento e as demais
+métricas da sessão, além do botão **Baixar relatório (PDF)**:
+
+![Tela de resultados de uma sessão, com o gráfico olho vs objeto](../docs/imagens/resultados_sessao.jpg)
+
+A tela **Resultados** (menu lateral) dá a visão geral de todas as sessões —
+útil pra achar rápido a última sessão de cada paciente e quais foram
+sinalizadas:
+
+![Tela de visão geral de resultados](../docs/imagens/resultados_geral.jpg)
+
 ## Deploy (Docker)
 
 ```bash

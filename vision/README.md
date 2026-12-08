@@ -38,12 +38,19 @@ data/       vídeos, templates e arquivos intermediários (gitignored)
   o frame (`gaze_mapper` descarta) do que inventar uma posição. Dá pra
   carregar um perfil diferente de `mapping/profiles/<nome>.json`.
 - **`mapping/target_zone.py`** — `track_object`/`PlateTracker`: acha o objeto
-  de referência na câmera de cena por template matching multi-escala
-  (CLAHE + `TM_CCOEFF_NORMED`) e segue com um tracker (CSRT/MIL, o que o
-  OpenCV instalado tiver) entre detecções — porta do `plate_tracker.py` do
-  repositório `joaovpavan/child-eye-tracking` (MIT). `build_object_position_fn`
-  transforma a lista esparsa de amostras num lookup por tempo (snap pro
-  vizinho mais próximo).
+  de referência na câmera de cena pela **cor** — lê a matiz (hue HSV)
+  dominante de uma foto de referência do objeto e, em cada frame, segmenta a
+  região da mesma cor (`cv2.inRange` + filtros morfológicos) e usa o maior
+  contorno encontrado. Essa é a segunda versão do tracker: a primeira
+  (template matching multi-escala com CLAHE + `TM_CCOEFF_NORMED`, porta do
+  `plate_tracker.py` do repositório `joaovpavan/child-eye-tracking`, MIT)
+  travava em paredes e chão lisos porque o CLAHE realça até o "textura" de
+  superfícies planas o suficiente pra competir com um brinquedo de cor sólida
+  — ver a [seção de limitações](../README.md#limitações-conhecidas-e-diagnóstico-de-problemas)
+  no README principal. Re-detecta a cada frame em vez de rastrear entre
+  detecções (um tracker CSRT/MIL testado "derivava" pra outro objeto da mesma
+  cor e nunca se autocorrigia). `build_object_position_fn` transforma a lista
+  esparsa de amostras num lookup por tempo (snap pro vizinho mais próximo).
 - **`mapping/gaze_mapper.py`** — `map_to_tracking_points`: junta rótulo do
   iCatcher+ (já convertido pela calibração) + posição do objeto no mesmo
   instante → lista de `TrackingPoint(time_seconds, object_position,

@@ -18,6 +18,7 @@ Firmware para **ESP32-S3** que captura vídeo de uma **webcam USB (UVC)** e o tr
 - [Duas câmeras em paralelo e sincronização](#duas-câmeras-em-paralelo-e-sincronização)
 - [Parâmetros ajustáveis](#parâmetros-ajustáveis)
 - [Limitações conhecidas](#limitações-conhecidas)
+  - [Travamento de câmera ao vivo: diagnóstico e correção](#travamento-de-câmera-ao-vivo-diagnóstico-e-correção)
 - [Solução de problemas](#solução-de-problemas)
 
 ---
@@ -39,7 +40,7 @@ flowchart LR
     W2[Webcam USB UVC] -- USB OTG --> E2[ESP32-S3 #2<br/>eye-cam-YYYY.local]
     E1 -- "HTTP :80 /stream (MJPEG)" --> PC
     E2 -- "HTTP :80 /stream (MJPEG)" --> PC
-    PC["PC<br/>emparelha frames + exibe<br/>(pair_server / sync.py)"] --> B[Navegador<br/>http://localhost:8080]
+    PC["PC<br/>dashboard (preview) +<br/>vision/capture (grava + emparelha)"] --> B[Navegador<br/>http://localhost:3000]
 ```
 
 Dentro do firmware:
@@ -130,7 +131,7 @@ I eye:stream: mDNS ready — http://eye-cam-a004.local/stream
 | Endereço | O que é |
 |---|---|
 | `http://<ip>/` ou `http://eye-cam-XXXX.local/` | Página com o vídeo |
-| `http://<ip>/stream` ou `http://eye-cam-XXXX.local/stream` | Stream MJPEG puro (para OpenCV, `curl`, `pair_server`...) |
+| `http://<ip>/stream` ou `http://eye-cam-XXXX.local/stream` | Stream MJPEG puro (para OpenCV, `curl`, o dashboard, `vision/capture`...) |
 
 Exemplo em Python:
 
@@ -144,29 +145,29 @@ ok, frame = cap.read()
 
 ## Duas câmeras em paralelo e sincronização
 
-Cada placa roda o mesmo firmware e recebe um nome próprio (`eye-cam-XXXX`). As webcams capturam de forma independente e o Wi-Fi acrescenta atraso variável, então a sincronização é feita **por software, no PC**, emparelhando cada frame da câmera A com o frame mais próximo da câmera B.
+Cada placa roda o mesmo firmware e recebe um nome próprio (`eye-cam-XXXX`). As webcams capturam de forma independente e o Wi-Fi acrescenta atraso variável, então a sincronização é feita **por software, no PC**.
 
-- **`pair_server.c`** (C, `libcurl` + `libturbojpeg`): lê os dois streams, emparelha, junta lado a lado e serve numa página HTTP.
+Isso já é feito de duas formas pelo resto do projeto, sem precisar de nenhuma
+ferramenta separada aqui no `Firmware/`:
 
-  ```bash
-  sudo apt install libcurl4-openssl-dev libturbojpeg0-dev
-  gcc -O2 -o pair_server pair_server.c -lcurl -lturbojpeg -lpthread
-  ./pair_server http://eye-cam-AAAA.local/stream http://eye-cam-BBBB.local/stream 8080
-  ```
+- **Ver os dois streams ao vivo, lado a lado:** a tela "Nova Sessão" do
+  dashboard (`frontend/components/LiveSessionPanel.tsx`) já mostra as duas
+  câmeras ao mesmo tempo (`<img src={NEXT_PUBLIC_EYE_CAMERA_URL}>` e
+  `<img src={NEXT_PUBLIC_SCENE_CAMERA_URL}>` — ver
+  [`frontend/README.md`](../frontend/README.md)).
+- **Gravar e emparelhar os frames por horário real de chegada:**
+  `vision/capture/session_recorder.py` (`SessionRecorder`) grava os dois
+  streams em paralelo (uma thread por câmera) a partir da mesma origem de
+  relógio, e salva um `.timestamps.csv` por vídeo com o horário real de
+  chegada de cada frame — usado depois pelo pipeline de visão pra alinhar o
+  rótulo do olhar com a posição do objeto no mesmo instante, mesmo que as
+  duas câmeras tenham derivado de fps ao longo da sessão (ver
+  [`vision/README.md`](../vision/README.md)).
 
-- **`sync.py`** (Python, OpenCV + Flask): mesma lógica, com a vantagem de poder rodar o rastreamento de pupila direto sobre os frames decodificados.
-
-  ```bash
-  python3 -m venv .venv && source .venv/bin/activate
-  pip install opencv-python numpy requests flask
-  python sync.py http://eye-cam-AAAA.local/stream http://eye-cam-BBBB.local/stream 8080
-  ```
-
-  > O `requirements.txt` com versões fixas (`numpy==1.24.3`, `opencv-python==4.8.0.74`) não tem pacotes prontos para Python 3.12 ou mais novo. Nesse caso, instale sem fixar as versões, como acima.
-
-Abra `http://localhost:8080`. A cada 2 s o terminal imprime os fps de cada câmera, os pares por segundo, a diferença média de tempo entre os pares e os descartes.
-
-**Regras do emparelhamento:** espera até 80 ms pelo frame da outra câmera; descarta o par se a diferença passar de 50 ms. Por padrão usa o horário de **chegada** dos frames no PC. Para maior precisão, o firmware pode enviar um cabeçalho `X-Timestamp` por frame (com o relógio acertado por SNTP), que as duas ferramentas já sabem ler. Não misture: ou as duas placas enviam o cabeçalho, ou nenhuma.
+> Um par de ferramentas antigas (`pair_server.c` em C e `sync.py` em Python)
+> fazia algo parecido de forma manual, fora do dashboard — foram removidas do
+> repositório por ficarem redundantes com o que o dashboard e o
+> `vision/capture/` já cobrem hoje.
 
 ## Parâmetros ajustáveis
 
@@ -184,10 +185,100 @@ Para listar o que a webcam suporta, ligue-a num PC Linux: `v4l2-ctl --list-forma
 
 ## Limitações conhecidas
 
-- O servidor HTTP do ESP atende **uma requisição por vez**, e um stream não termina. Enquanto alguém assiste ao `/stream` de uma placa, qualquer outra conexão com **a mesma placa** (segunda aba, outro aparelho, o `pair_server` rodando em paralelo) fica esperando. Use **um espectador por placa**.
+- O servidor HTTP do ESP atende **uma requisição por vez**, e um stream não termina. Enquanto alguém assiste ao `/stream` de uma placa, qualquer outra conexão com **a mesma placa** (segunda aba, outro aparelho, o `vision/capture` gravando em paralelo) fica esperando. Use **um espectador por placa**. No dashboard (`frontend/`), isso significa que o preview ao vivo (`<img>` na tela de sessão) e a gravação de verdade pelo pipeline Python **disputam a mesma placa** — ver abaixo.
 - Só Wi-Fi **2,4 GHz**.
 - Sem HTTPS nem autenticação no stream, e o portal de configuração é uma rede **aberta**: use apenas em rede local de confiança.
 - mDNS não funciona em redes que bloqueiam multicast ou isolam clientes (AP isolation).
+- **Travamento permanente após erro de USB (`UVC_HOST_TRANSFER_ERROR`/`UVC_HOST_FRAME_BUFFER_OVERFLOW`)** — causou a falha de câmera na apresentação ao vivo do projeto. Ver diagnóstico completo e correção abaixo.
+
+### Travamento de câmera ao vivo: diagnóstico e correção
+
+**Sintoma observado:** durante o uso ao vivo (fora do laboratório, em rede Wi-Fi
+com mais interferência/gente conectada), as duas câmeras param de responder
+depois de um tempo — a página de sessão mostra "Sem sinal" e a gravação nunca
+termina de processar. Desligar e religar a placa sempre resolvia
+temporariamente, o que é o sintoma clássico de um **deadlock no firmware**, não
+de uma falha momentânea de rede (essa última se recuperaria sozinha).
+
+**Causa raiz (duas, que se somam):**
+
+1. **O driver UVC host só _logava_ os erros de transferência USB, nunca
+   avisava o resto do firmware.** `uvc_event_cb` (linha ~86) recebia
+   `UVC_HOST_TRANSFER_ERROR` e `UVC_HOST_FRAME_BUFFER_OVERFLOW` — exatamente o
+   tipo de erro esperado quando o barramento USB sofre um glitch — e só
+   imprimia um aviso no log. A flag `s_cam_disconnected`, que é o único jeito
+   de `uvc_manager_task` saber que precisa fechar e reabrir o stream UVC
+   (linhas ~149-165), nunca era setada nesses dois casos. Resultado: a câmera
+   ficava com o driver USB travado *pra sempre*, sem que nada no firmware
+   tentasse se recuperar.
+2. **`stream_handler` (o laço que serve `/stream` pra um cliente) não tinha
+   nenhum timeout.** Enquanto nenhum frame novo chegasse, ele só ficava dando
+   `vTaskDelay(5)` e tentando de novo, indefinidamente. Como o servidor HTTP
+   do ESP32 atende **uma única tarefa** por vez (ver limitação acima), um
+   cliente preso nesse laço — por causa do problema 1 — trava a única tarefa
+   do servidor HTTP pra sempre. Nenhum cliente novo (nem o preview do
+   navegador, nem o pipeline Python tentando reconectar) consegue ser
+   atendido depois disso, mesmo que a câmera volte a funcionar.
+
+Ou seja: um glitch USB pontual (mais provável com mais tempo ligado e mais
+ruído elétrico/de rádio por perto, como numa sala cheia durante uma
+apresentação) nunca mais se recuperava sozinho, e deixava a placa
+inteiramente surda até alguém desligar e religar na mão.
+
+**Correção já escrita** (em `main/main.c`, veja o diff — **ainda não
+regravada nas placas nem mesclada na branch `main`**, é o próximo passo):
+
+```c
+// 1. Avisar o resto do firmware quando o UVC falhar de verdade
+case UVC_HOST_TRANSFER_ERROR:
+case UVC_HOST_FRAME_BUFFER_OVERFLOW:
+    s_cam_disconnected = true;   // uvc_manager_task fecha e reabre o stream
+    break;
+
+// 2. Dar um prazo pro stream_handler desistir de um cliente travado
+#define STREAM_STALE_TIMEOUT_MS 5000
+// dentro do laço de stream_handler: se não chegar frame novo nesse prazo,
+// encerra a conexão em vez de esperar pra sempre — libera a única tarefa
+// HTTP pra atender o próximo cliente assim que a câmera voltar.
+```
+
+Isso resolve os dois lados: a câmera volta a tentar se reconectar sozinha, e
+um cliente travado não segura mais a placa inteira refém.
+
+**Ideias adicionais pra tornar isso mais robusto** (nenhuma implementada
+ainda):
+
+- **Watchdog de hardware/firmware no nível da task, não só do stream.** Se
+  `uvc_manager_task` também travar por algum outro motivo não previsto, nada
+  hoje reinicia a placa inteira. Um watchdog do ESP-IDF (`esp_task_wdt`)
+  monitorando as tasks críticas seria uma segunda rede de segurança.
+- **Separar "ler câmera" de "servir HTTP" com um pequeno ring buffer**, em
+  vez de um cliente por vez. Isso elimina de raiz a disputa entre o preview do
+  navegador e a gravação do Python (hoje contornada só do lado do frontend,
+  pausando o `<img>` antes de gravar — ver `frontend/README.md`), e deixaria
+  de exigir "um espectador por placa" como regra.
+- **Endpoint de saúde** (`/health` ou um campo no `/`) relatando há quanto
+  tempo o último frame chegou e quantos erros USB ocorreram — o dashboard
+  poderia mostrar isso no dia da apresentação, em vez de só descobrir pelo
+  timeout de gravação.
+- **Reconexão com backoff no lado do PC** (tanto no preview do navegador
+  quanto em `capture/camera_source.py`), hoje ausente dos dois lados — nenhum
+  dos dois tenta de novo sozinho se a conexão cair no meio.
+- **Reconsiderar a webcam USB UVC genérica** por um módulo de câmera nativo
+  (ex.: OV2640/OV5640 num ESP32-CAM, como no projeto de exemplo
+  [`ESP32-SMART-HOME-AUTOMATION`](https://github.com/repositorio-code/ESP32-SMART-HOME-AUTOMATION)) —
+  tiraria toda a camada USB host/UVC (a fonte do problema) do caminho,
+  trocando por uma interface de câmera paralela/I2C bem mais simples e
+  madura, ao custo de perder a flexibilidade de usar qualquer webcam UVC
+  pronta.
+- **Plano B pra demonstração ao vivo:** o pipeline já suporta processar vídeo
+  pré-gravado em vez de câmera ao vivo
+  (`python -m pipeline.run_session process <id> --template <foto>` — ver
+  [`vision/README.md`](../vision/README.md#rodando)) exatamente pra isso: se
+  o Wi-Fi do local da apresentação for incerto, gravar os dois vídeos de
+  referência com antecedência e processá-los ao vivo na tela (mostrando o
+  pipeline rodando de verdade) é um plano B seguro enquanto o item acima não
+  for resolvido.
 
 ## Solução de problemas
 
@@ -198,10 +289,11 @@ Para listar o que a webcam suporta, ligue-a num PC Linux: `v4l2-ctl --list-forma
 | Webcam sem LED / não detectada | A porta OTG não fornece 5 V | Fechar o jumper USB-OTG da placa ou usar hub USB alimentado |
 | `uvc_host_stream_open` falha com `ESP_ERR_NOT_FOUND` | A câmera não oferece MJPEG nessa resolução/fps | Ajustar `UVC_WIDTH/HEIGHT/FPS` conforme o `v4l2-ctl` |
 | Funciona pelo IP, mas o `.local` não abre | O PC não resolve mDNS | Instalar `avahi-daemon` e `libnss-mdns`; testar com `getent hosts` |
-| Página fica "carregando" e não mostra o vídeo | Outro cliente já está no `/stream` da mesma placa, ou a câmera não está entregando frames | Fechar outras abas e parar `pair_server`/`sync.py`; testar com `curl -m 5 -s http://<ip>/stream \| wc -c` (0 = sem frames) |
+| Página fica "carregando" e não mostra o vídeo | Outro cliente já está no `/stream` da mesma placa, ou a câmera não está entregando frames | Fechar outras abas/dashboards e parar qualquer gravação em andamento (`vision/capture`); testar com `curl -m 5 -s http://<ip>/stream \| wc -c` (0 = sem frames) |
 | Vídeo travando com duas câmeras | Wi-Fi saturado ou envio em muitos pacotes pequenos | Reduzir resolução/fps, PC no cabo, `CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768`, `CONFIG_FREERTOS_HZ=1000` |
 | Aviso `phy_init: calibration data MAC check failed` | O primeiro byte do MAC lido mudou entre boots | Inofensivo: a placa recalibra o rádio. O nome mDNS usa só os dois últimos bytes e não é afetado |
 | `Error: device reports readiness to read` no topo do monitor | O monitor reiniciando a placa pela USB | Pode ignorar |
+| Câmera para de responder depois de um tempo ao vivo; só volta desligando e religando a placa | Erro de transferência USB (`UVC_HOST_TRANSFER_ERROR`/`_FRAME_BUFFER_OVERFLOW`) nunca aciona a reabertura do stream, e o cliente preso no `/stream` trava a única tarefa HTTP pra sempre | Ver [diagnóstico completo e correção](#travamento-de-câmera-ao-vivo-diagnóstico-e-correção) acima — correção já escrita, falta regravar nas placas |
 
 ## Modelo 3D com suporte para as cameras e passadores de fios
 

@@ -12,7 +12,8 @@ from frame_timestamps import HEADER
 
 class MjpegRecorder:
     """Reads an MJPEG HTTP stream (same framing used by the ESP32 firmware
-    and by sync.py) and writes every frame to a video file until stopped.
+    and by the dashboard's `<img>` preview) and writes every frame to a
+    video file until stopped.
 
     Also logs each frame's real arrival time (relative to `start_time`) to
     a `.timestamps.csv` sidecar next to the video. The two ESP32 boards are
